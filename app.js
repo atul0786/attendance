@@ -3,7 +3,7 @@ const pad=n=>String(n).padStart(2,'0'),dk=d=>`${d.getFullYear()}-${pad(d.getMont
 const r=Math.round,inr=n=>'₹'+r(n).toLocaleString('en-IN'),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DEF=()=>({profile:{},abs:{},sandwich:false,start:'10:00',end:'20:00',
  earn:[{id:'basic',name:'Basic',mode:'fixed',value:20000,on:true},{id:'hra',name:'HRA',mode:'percent',value:40,on:true},{id:'conv',name:'Conveyance',mode:'fixed',value:1600,on:true}],
- ded:[{id:'pf',name:'PF',mode:'percent',value:12,base:'basic',limit:0,on:true},{id:'esi',name:'ESI',mode:'percent',value:0.75,base:'gross',limit:21000,on:true},{id:'pt',name:'PT',mode:'fixed',value:200,base:'gross',limit:0,on:true}],loans:[],ot:{},notes:{},adj:{},otRate:0,pin:'',pinSalt:''});
+ ded:[{id:'pf',name:'PF',mode:'percent',value:12,base:'basic',limit:0,on:true},{id:'esi',name:'ESI',mode:'percent',value:0.75,base:'gross',limit:21000,on:true},{id:'pt',name:'PT',mode:'fixed',value:200,base:'gross',limit:0,on:true}],loans:[],ot:{},notes:{},adj:{},otRate:0,pin:'',pinSalt:'',adv:[],bio:''});
 const isAbs=(S,d)=>S.abs[dk(d)]===1;
 function absDays(S,y,m){let c=0;for(let d=1;d<=dim(y,m);d++){const dt=new Date(y,m,d);
  if(dt.getDay()===0){if(S.sandwich&&isAbs(S,new Date(y,m,d-1))&&isAbs(S,new Date(y,m,d+1)))c++}else{const v=S.abs[dk(dt)];if(v===1)c++;else if(v==='H')c+=.5}}return c}
@@ -20,14 +20,16 @@ function calc(S,y,m){const n=dim(y,m),a=absDays(S,y,m),f=(n-a)/n,E=S.earn.filter
  const plus=Math.max(0,otPay)+ex.reduce((s,x)=>s+x.amt,0),g=gReg+plus;
  const ded=S.ded.filter(x=>x.on).map(x=>{let amt=0;if(!x.limit||gF+plus<=x.limit)amt=x.mode==='percent'?(x.base==='basic'?bEarn:g)*x.value/100:x.value;return{name:x.name,amt:r(amt)}});
  xd.forEach(x=>ded.push(x));
- const ln=S.loans.map(L=>({name:L.name,amt:r(loanInfo(L,y,m).ded)})).filter(x=>x.amt>0);
+ const ln=S.loans.map(L=>({name:L.name,amt:r(loanInfo(L,y,m).ded)})).filter(x=>x.amt>0).concat((S.adv||[]).filter(a=>a.date.startsWith(key)).map(a=>({name:'Advance · '+(+a.date.slice(8))+' '+new Date(y,m,1).toLocaleString('en-IN',{month:'short'}),amt:r(+a.amount||0)})));
  const td=ded.reduce((s,x)=>s+x.amt,0),tl=ln.reduce((s,x)=>s+x.amt,0);
  return{n,a,paid:n-a,rate:gF/n,earn,gF,g,cut:r(gF)-gReg,ded,ln,td,tl,net:g-td-tl,otH,otPay}}
+function migrate(S){S.adv=S.adv||[];S.loans=(S.loans||[]).filter(L=>{if(L.type!=='advance')return true;if(L.monthly>=L.amount){S.adv.push({id:'m'+Math.random().toString(36).slice(2),name:L.name,amount:L.amount,date:L.start+'-01'});return false}L.type='loan';return true});return S}
+const norm=j=>migrate(Object.assign(DEF(),j));
 function yearSum(S,y){const a=[];for(let m=0;m<12;m++)a.push(calc(S,y,m));return{m:a}}
-if(typeof module!=='undefined')module.exports={DEF,calc,loanInfo,absDays,dim,yearSum};
+if(typeof module!=='undefined')module.exports={DEF,calc,loanInfo,absDays,dim,yearSum,migrate,norm};
 if(typeof document!=='undefined'){
 const K='att_state_v1',$=s=>document.querySelector(s);
-let S;try{S=Object.assign(DEF(),JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){S=DEF()}
+let S;try{S=norm(JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){S=DEF()}
 const P=()=>S.profile||(S.profile={}),save=()=>{S.updated=Date.now();localStorage.setItem(K,JSON.stringify(S));queueSync()};
 const N=new Date();let V={tab:'home',y:N.getFullYear(),m:N.getMonth(),open:null};
 const TH=[
@@ -42,7 +44,7 @@ function applyTheme(){const t=TH.find(x=>x.id===S.theme)||TH[0],st=document.docu
  [['bg','--bg'],['c','--c'],['t','--t'],['m','--m']].forEach(([k,v])=>set(v,t.auto?'':t[k]));
  const q=f=>`'${f}',system-ui,sans-serif`;set('--fh',q(t.h));set('--fb',q(t.b||t.h));set('--fn',q(t.num||t.h));
  const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.auto?'#0b0d17':t.bg}
-const VER='v4.0',TABS=['home','sal','loan','prof','set'],vib=()=>navigator.vibrate&&navigator.vibrate(10);
+const VER='v4.2',TABS=['home','sal','loan','prof','set'],vib=()=>navigator.vibrate&&navigator.vibrate(10);
 const MN=(y,m,s)=>new Date(y,m,1).toLocaleString('en-IN',s?{month:'short'}:{month:'long',year:'numeric'});
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2000)}
 const ini=()=>(P().name||'Me').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
@@ -71,13 +73,18 @@ function vSal(){const c=calc(S,V.y,V.m),p=P(),ded=c.td+c.tl,row=(a,b,cl='')=>`<t
  <div class="card noprint"><h3>Last 6 months · net pay</h3>${bars()}</div>
  <div class="card"><table>${row('Days in month',c.n)}${row('Absent days',c.a)}${row('Paid days',c.paid)}${row('Daily rate',inr(c.rate))}<tr><th colspan=2>Earnings</th></tr>${c.earn.map(e=>row(e.name,inr(e.amt))).join('')}${c.cut>0?row('(Absent cut already applied)',inr(c.cut),'mut'):''}${row('Gross',inr(c.g),'tot')}<tr><th colspan=2>Deductions</th></tr>${c.ded.map(e=>row(e.name,inr(e.amt))).join('')}${c.ln.map(e=>row(e.name,inr(e.amt))).join('')}${row('Total deductions',inr(ded),'tot')}${row('NET SALARY',inr(c.net),'tot net')}</table></div>
  ${adjCard()}${yearCard()}<div class="r noprint"><button class="pri" data-a="print">⎙ Print / PDF</button><button data-a="share">Share slip</button><button data-a="csv">CSV</button></div>`}
-function vLoan(){const{y,m}=V;return bar()+(S.loans.length?'':'<div class="card mut">Abhi koi advance / loan nahi hai.</div>')+S.loans.map((L,i)=>{const t=loanInfo(L,y,m),pc=Math.min(100,t.paid/L.amount*100);
- return`<div class="card"><b>${esc(L.name)}</b> <span class="pill ok sm">${L.type}</span><div class="prog"><div style="width:${pc}%"></div></div>
+function vLoan(){const seg=V.lt||'adv';return bar()+`<div class="seg"><button class="${seg==='adv'?'on':''}" data-a="seg" data-v="adv">Advances</button><button class="${seg==='loan'?'on':''}" data-a="seg" data-v="loan">Loans</button></div>`+(seg==='adv'?vAdv():vLoans())}
+function vAdv(){const{y,m}=V,key=y+'-'+pad(m+1),l=S.adv.map((a,i)=>({...a,i})).filter(a=>a.date.startsWith(key)).sort((a,b)=>a.date<b.date?-1:1),tot=l.reduce((s,a)=>s+a.amount,0),first=key+'-01',last=key+'-'+pad(dim(y,m)),td=dk(new Date()),def=td>=first&&td<=last?td:first;
+ return`<div class="card grad"><span>Advance · ${MN(y,m)}</span><h1>${inr(tot)}</h1><small>${l.length?l.length+' advance · isi mahine ki salary se katega':'Is mahine koi advance nahi'}</small></div>`+
+ l.map(a=>`<div class="card r adj"><span><b>${new Date(a.date+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</b> · ${esc(a.name||'Advance')}<br><small>Is mahine ki salary se minus</small></span><b>${inr(a.amount)}</b><button class="del" data-a="deladv" data-i="${a.i}">✕</button></div>`).join('')+
+ `<div class="card"><h3>Add advance</h3><input id="vn" placeholder="Note (optional)"><input id="va" type="number" placeholder="Amount ₹"><label class="fl"><small>Kis date ko diya</small><input id="vd" type="date" min="${first}" max="${last}" value="${def}"></label><button class="pri" data-a="addadv">Add advance</button></div>`}
+function vLoans(){const{y,m}=V;return(S.loans.length?'':'<div class="card mut">Abhi koi loan nahi hai.</div>')+S.loans.map((L,i)=>{const t=loanInfo(L,y,m),pc=Math.min(100,t.paid/L.amount*100);
+ return`<div class="card"><b>${esc(L.name)}</b> <span class="pill ok sm">loan</span><div class="prog"><div style="width:${pc}%"></div></div>
  <div class="row3 flat"><div><small>Total</small>${inr(L.amount)}</div><div><small>Paid</small>${inr(t.paid)}</div><div><small>Balance</small><b>${inr(t.bal)}</b></div></div>
  <p class="mut">Monthly ${inr(L.monthly)} · from ${L.start} · is mahine: <b>${inr(t.ded)}</b></p>
  <button data-a="hist" data-i="${i}">${V.open===i?'Hide':'Show'} history</button> <button class="del" data-a="delloan" data-i="${i}">Delete</button>
- ${V.open===i?`<table>${t.hist.map((h,j)=>{const s=+L.start.slice(0,4)*12+ +L.start.slice(5)-1+j;return`<tr><td>${MN(Math.floor(s/12),s%12)}</td><td>${inr(h)}</td></tr>`}).join('')||'<tr><td>No deductions yet</td></tr>'}</table>`:''}</div>`}).join('')+
- `<div class="card"><h3>Add advance / loan</h3><input id="ln" placeholder="Name (e.g. Diwali advance)"><select id="lt"><option>advance</option><option>loan</option></select><input id="la" type="number" placeholder="Total amount"><input id="lm" type="number" placeholder="Monthly deduction"><input id="ls" type="month" value="${y}-${pad(m+1)}"><button class="pri" data-a="addloan">Add</button></div>`}
+ ${V.open===i?`<table>${t.hist.map((h,j)=>{const q=+L.start.slice(0,4)*12+ +L.start.slice(5)-1+j;return`<tr><td>${MN(Math.floor(q/12),q%12)}</td><td>${inr(h)}</td></tr>`}).join('')||'<tr><td>No deductions yet</td></tr>'}</table>`:''}</div>`}).join('')+
+ `<div class="card"><h3>Add loan</h3><input id="ln" placeholder="Loan name"><input id="la" type="number" placeholder="Total loan amount"><input id="lm" type="number" placeholder="Monthly EMI"><label class="fl"><small>Pehli EMI kis mahine se</small><input id="ls" type="month" value="${y}-${pad(m+1)}"></label><button class="pri" data-a="addloan">Add loan</button></div>`}
 const PF=[['Personal',[['name','Full name'],['emp','Employee ID'],['phone','Contact no.','tel'],['email','Email','email'],['emerg','Emergency contact','tel'],['dob','Date of birth','date']]],['Employment',[['company','Company name'],['desig','Designation'],['dept','Department'],['office','Office / Branch'],['addr','Office address'],['doj','Date of joining','date']]],['Statutory',[['pf','PF account no.'],['uan','UAN'],['esi','ESI number'],['pan','PAN']]],['Bank',[['bank','Bank name'],['acc','Bank account no.'],['ifsc','IFSC code']]]];
 function vProf(){const p=P(),all=PF.flatMap(s=>s[1]),pc=all.filter(f=>p[f[0]]).length/all.length;
  return`<div class="card pf0">${av(84)}<div><b>${p.name?esc(p.name):'Your profile'}</b><small>${esc(p.desig||'')} ${p.office?'· '+esc(p.office):''}</small><label class="btn sm">Change photo<input id="ph" type="file" accept="image/*" hidden></label></div>${ring(pc,r(pc*100)+'%','complete',78,10)}</div>`+
@@ -101,9 +108,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-a
  else if(a==='del'){if(confirm('Delete this field?')){S[D.l].splice(i,1);save()}}
  else if(a==='hist')V.open=V.open===i?null:i;
  else if(a==='delloan'){if(confirm('Delete this entry?')){S.loans.splice(i,1);V.open=null;save()}}
- else if(a==='addloan'){const n=$('#ln').value.trim(),am=+$('#la').value,mo=+$('#lm').value,st=$('#ls').value;if(!n||!(am>0)||!(mo>0)||!st){alert('Name, amount, monthly aur month sab bharo');return}S.loans.push({name:n,type:$('#lt').value,amount:am,monthly:mo,start:st});save();toast('Add ho gaya ✓')}
+ else if(a==='addloan'){const n=$('#ln').value.trim(),am=+$('#la').value,mo=+$('#lm').value,st=$('#ls').value;if(!n||!(am>0)||!(mo>0)||!st){alert('Name, amount, monthly aur month sab bharo');return}S.loans.push({name:n,type:'loan',amount:am,monthly:mo,start:st});save();toast('Add ho gaya ✓')}
  else if(a==='fsconnect'){fsConnect();return}else if(a==='fsnow'){syncNow(true);return}else if(a==='fsre'){fsRe();return}else if(a==='fsoff'){fsOff();return}
  else if(a==='theme'){S.theme=D.id;save();applyTheme();vib();toast((TH.find(x=>x.id===D.id)||TH[0]).n+' theme lag gaya ✓')}
+ else if(a==='seg'){V.lt=D.v;still=false}
+ else if(a==='addadv'){const am=+$('#va').value,dt=$('#vd').value;if(!(am>0)||!dt){alert('Amount aur date daalo');return}S.adv.push({id:'a'+Date.now(),name:$('#vn').value.trim(),amount:am,date:dt});V.y=+dt.slice(0,4);V.m=+dt.slice(5,7)-1;save();toast('Advance add ho gaya ✓')}
+ else if(a==='deladv'){if(confirm('Ye advance delete karein?')){S.adv.splice(i,1);save()}}
+ else if(a==='bioon'){bioOn();return}else if(a==='biooff'){S.bio='';save();render(true);toast('Fingerprint unlock band');return}else if(a==='bio'){bioUnlock();return}
  else if(a==='st'){setSt(V.sheet,D.v);return}
  else if(a==='sheetx'){closeSheet();render(true);return}
  else if(a==='addadj'){const n=$('#an').value.trim(),am=+$('#aa').value,key=V.y+'-'+pad(V.m+1);if(!n||!(am>0)){alert('Name aur amount daalo');return}(S.adj[key]=S.adj[key]||[]).push({n,a:am,t:$('#at').value});save();toast('Add ho gaya ✓')}
@@ -115,29 +126,31 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-a
  render(still)});
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.p;if(t.dataset.o){const q=t.dataset.o,v=+t.value;v>0?S.ot[q]=v:delete S.ot[q];save();render(true);return}if(t.dataset.n){const q=t.dataset.n;t.value.trim()?S.notes[q]=t.value:delete S.notes[q];save();render(true);return}if(!k)return;P()[k]=/pan|ifsc/.test(k)?t.value.toUpperCase():t.value;save()});
 document.addEventListener('change',e=>{const t=e.target;
- if(t.id==='imp'){const f=t.files[0];if(f)f.text().then(x=>{try{S=Object.assign(DEF(),JSON.parse(x));save();render(true);toast('Import ho gaya ✓')}catch(_){alert('Invalid file')}});return}
+ if(t.id==='imp'){const f=t.files[0];if(f)f.text().then(x=>{try{S=norm(JSON.parse(x));save();render(true);toast('Import ho gaya ✓')}catch(_){alert('Invalid file')}});return}
  if(t.id==='ph'){const f=t.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=160;const s=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);P().photo=c.toDataURL('image/jpeg',.82);save();render(true)};im.src=URL.createObjectURL(f);return}
  const D=t.dataset;if(!D.l)return;const o=D.l==='g'?S:S[D.l][+D.i],f=D.f;o[f]=t.type==='checkbox'?t.checked:t.type==='number'?(+t.value||0):t.value;save();if(f==='mode')render(true)});
-let DH=null,tm=0;const FS={st:'off',last:null,err:'',skip:0},FSOK='showDirectoryPicker' in window;
+let DH=null,tm=0;const FS={st:'off',last:null,err:'',skip:0,auto:false},FSOK='showDirectoryPicker' in window;
 const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('att-fs',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 const idbSet=async(k,v)=>{const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})};
 const idbGet=async k=>{const d=await idb();return new Promise((ok,no)=>{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})};
 const hm=d=>d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
-function fsHome(){return FS.st==='need'?'<div class="card fsb" data-a="fsre">📁 Folder se connect karne ke liye tap karo (permission chahiye)</div>':FS.st==='err'?`<div class="card fsb" data-a="fsnow">⚠ Folder save fail: ${esc(FS.err)} · tap to retry</div>`:''}
+function fsHome(){return FS.st==='need'?'<div class="fsb" data-a="fsre">📁 Folder auto-save ruka hai · tap karke reconnect karo <small>(data phone mein safe hai)</small></div>':FS.st==='err'?`<div class="fsb" data-a="fsnow">⚠ Folder save fail: ${esc(FS.err)} · tap to retry</div>`:''}
 function fsSet(){if(!FSOK)return'<p class="mut">Is browser mein folder auto-save supported nahi hai. Latest Android Chrome use karo.</p>';
  if(FS.st==='off')return'<p class="mut">Phone mein nayi folder banao (jaise Documents/AttendanceData), phir yahan se chuno. Har change apne aap <b>attendance-data.json</b> mein save hoga.</p><button class="pri" data-a="fsconnect">📁 Choose folder</button>'+(FS.err?`<p class="mut" style="color:var(--r)">${esc(FS.err)}<br>Folder ke andar ek sub-folder banakar wahi chuno (SD card ka root ya Downloads nahi).</p>`:'');
  return`<p><span class="pill ${FS.st==='ok'?'ok':'ab'}"><i></i>${FS.st==='ok'?'Connected':FS.st==='need'?'Permission chahiye':'Error'}</span></p><p class="mut">Folder: <b>${esc(DH?DH.name:'')}</b>${FS.last?' · last saved '+hm(FS.last):''}${FS.err?'<br>'+esc(FS.err):''}</p>${FS.st==='need'?'<button class="pri" data-a="fsre">Reconnect</button>':'<button data-a="fsnow">Save now</button>'} <button data-a="fsconnect">Change folder</button> <button class="del" data-a="fsoff">Disconnect</button>`}
 function fsPaint(){const a=$('#fsh'),b=$('#fss');if(a)a.innerHTML=fsHome();if(b)b.innerHTML=fsSet()}
-async function syncNow(m){if(!DH)return;try{if(!S.updated){S.updated=Date.now();localStorage.setItem(K,JSON.stringify(S))}if(await DH.queryPermission({mode:'readwrite'})!=='granted'){FS.st='need';fsPaint();return}
+async function syncNow(m){if(!DH)return;try{if(!S.updated){S.updated=Date.now();localStorage.setItem(K,JSON.stringify(S))}if(await DH.queryPermission({mode:'readwrite'})!=='granted'){FS.st='need';FS.auto=true;fsPaint();return}
  const fh=await DH.getFileHandle('attendance-data.json',{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(S,null,1));await w.close();FS.st='ok';FS.err='';FS.last=new Date();if(m===true)toast('Folder mein save ✓')}catch(e){FS.st='err';FS.err=e.name+': '+e.message}fsPaint()}
 function queueSync(){if(!DH)return;clearTimeout(tm);tm=setTimeout(syncNow,700)}
 async function pull(){if(!DH)return;try{const f=await(await DH.getFileHandle('attendance-data.json')).getFile(),j=JSON.parse(await f.text());
- if(j.updated>(S.updated||0)&&j.updated!==FS.skip){if(confirm('Folder mein naya data mila ('+new Date(j.updated).toLocaleString('en-IN')+').\nOK = folder wala data load karo\nCancel = phone wala data folder mein save karo')){S=Object.assign(DEF(),j);localStorage.setItem(K,JSON.stringify(S));render(true);toast('Folder se data load hua ✓')}else FS.skip=j.updated}}catch(e){}}
+ if(j.updated>(S.updated||0)&&j.updated!==FS.skip){if(confirm('Folder mein naya data mila ('+new Date(j.updated).toLocaleString('en-IN')+').\nOK = folder wala data load karo\nCancel = phone wala data folder mein save karo')){S=norm(j);localStorage.setItem(K,JSON.stringify(S));render(true);toast('Folder se data load hua ✓')}else FS.skip=j.updated}}catch(e){}}
 async function fsConnect(){try{DH=await showDirectoryPicker({mode:'readwrite',id:'attendance'});await idbSet('dir',DH).catch(()=>{});FS.st='ok';FS.err='';await pull();await syncNow(true)}catch(e){if(e.name!=='AbortError'){FS.st=DH?'err':'off';FS.err=e.name+': '+e.message;toast('Folder select nahi hua')}}fsPaint()}
 async function fsRe(){try{if(await DH.requestPermission({mode:'readwrite'})==='granted'){FS.st='ok';FS.err='';await pull();await syncNow(true)}else toast('Permission allow karo')}catch(e){FS.st='err';FS.err=e.message}fsPaint()}
 async function fsOff(){if(!confirm('Folder disconnect karein? (Folder ki file delete nahi hogi)'))return;DH=null;FS.st='off';await idbSet('dir',null).catch(()=>{});fsPaint()}
-(async()=>{if(!FSOK)return;try{const h=await idbGet('dir');if(!h||DH)return;DH=h;FS.st=(await DH.queryPermission({mode:'readwrite'}))==='granted'?'ok':'need';if(FS.st==='ok'){await pull();await syncNow()}}catch(e){}fsPaint()})();
-document.addEventListener('visibilitychange',()=>{if(!DH)return;if(document.hidden)syncNow();else if(FS.st==='ok')pull()});
+(async()=>{if(!FSOK)return;try{const h=await idbGet('dir');if(!h||DH)return;DH=h;FS.st=(await DH.queryPermission({mode:'readwrite'}))==='granted'?'ok':'need';FS.auto=FS.st==='need';if(FS.st==='ok'){await pull();await syncNow()}}catch(e){}fsPaint()})();
+document.addEventListener('visibilitychange',async()=>{if(!DH)return;if(document.hidden){if(FS.st==='ok')syncNow();return}
+ if(FS.st==='need'){try{if(await DH.queryPermission({mode:'readwrite'})==='granted'){FS.st='ok';fsPaint();await pull();syncNow()}else FS.auto=true}catch(e){}}else if(FS.st==='ok')pull()});
+document.addEventListener('click',e=>{if(FS.st==='need'&&FS.auto&&DH&&!$('#lock.on')&&!e.target.closest('[data-a=fsre],[data-a=fsconnect],[data-a=fsoff]')){FS.auto=false;fsRe()}},true);
 const dayN=k=>new Date(k+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
 function sheetHtml(k){const v=S.abs[k];return`<div class="sh-bg" data-a="sheetx"></div><div class="sh"><div class="grip"></div><b>${dayN(k)}</b><div class="opts">${[['P','Present'],['1','Absent'],['H','Half day'],['L','Paid leave'],['O','Holiday']].map(([c,l])=>`<button class="${(c==='P'&&!v)||String(v)===c?'on':''}" data-a="st" data-v="${c}">${l}</button>`).join('')}</div><label class="fl"><small>Overtime hours</small><input type="number" step="0.5" min="0" value="${S.ot[k]||''}" data-o="${k}" placeholder="0"></label><label class="fl"><small>Note</small><input type="text" value="${esc(S.notes[k]||'')}" data-n="${k}" placeholder="Is din ka note"></label><button class="pri" data-a="sheetx">Done</button></div>`}
 function openSheet(k){V.sheet=k;const e=$('#sheetc');e.innerHTML=sheetHtml(k);e.classList.add('open')}
@@ -152,15 +165,23 @@ function shareSlip(){const t=slipText();if(navigator.share)navigator.share({titl
 function csvMonth(){const n=dim(V.y,V.m),rows=[['Date','Day','Status','OT hours','Note']];for(let d=1;d<=n;d++){const dt=new Date(V.y,V.m,d),k=dk(dt),v=S.abs[k];rows.push([k,dt.toLocaleDateString('en-IN',{weekday:'short'}),dt.getDay()===0?'Sunday':v===1?'Absent':v==='H'?'Half day':v==='L'?'Paid leave':v==='O'?'Holiday':'Present',S.ot[k]||'',S.notes[k]||''])}
  const c=calc(S,V.y,V.m);rows.push([],['Gross',c.g],['Deductions',c.td+c.tl],['Net',c.net]);const csv=rows.map(q=>q.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n'),u=document.createElement('a');u.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));u.download=`attendance-${V.y}-${pad(V.m+1)}.csv`;u.click()}
 const otCard=()=>`<div class="card"><h3>Overtime</h3><label class="fl"><small>OT rate per hour (₹) · 0 = off</small>${fld('g',0,'otRate',S.otRate||0,'number')}</label></div>`;
-const lockCard=()=>`<div class="card"><h3>App lock</h3><p class="mut">${S.pin?'PIN on hai. App kholne par PIN poochega.':'4-digit PIN lagao taaki koi aur salary na dekh sake.'}</p><button data-a="setpin">${S.pin?'Change PIN':'Set PIN'}</button>${S.pin?' <button class="del" data-a="rmpin">Remove PIN</button>':''}</div>`;
+const lockCard=()=>`<div class="card"><h3>App lock</h3><p class="mut">${S.pin?'PIN on hai. App kholne par PIN ya fingerprint poochega.':'4-digit PIN lagao taaki koi aur salary na dekh sake.'}</p><button data-a="setpin">${S.pin?'Change PIN':'Set PIN'}</button>${S.pin?' <button class="del" data-a="rmpin">Remove PIN</button>':''}${S.pin?`<div class="r bioR"><span>👆 Fingerprint unlock<br><small>${S.bio?'On hai':'Off hai'} · PIN backup ke liye rehta hai</small></span><button data-a="${S.bio?'biooff':'bioon'}" class="${S.bio?'del':'pri'}">${S.bio?'Turn off':'Turn on'}</button></div>`:''}</div>`;
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),hashPin=async(p,s)=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s+p)));
 async function chkPin(){const o=prompt('Abhi ka PIN daalo');return o!==null&&(await hashPin(o,S.pinSalt))===S.pin}
 async function setPin(){if(S.pin&&!(await chkPin())){toast('PIN galat hai');return}const a=prompt('Naya 4-digit PIN daalo');if(a===null)return;if(!/^\d{4}$/.test(a)){toast('PIN sirf 4 digits ka hona chahiye');return}if(prompt('PIN dobara daalo')!==a){toast('PIN match nahi hua');return}
  S.pinSalt=Math.random().toString(36).slice(2);S.pin=await hashPin(a,S.pinSalt);save();render(true);toast('PIN set ✓')}
-async function rmPin(){if(!(await chkPin())){toast('PIN galat hai');return}S.pin='';S.pinSalt='';save();render(true);toast('PIN hata diya')}
-let LK='';function paintLock(){$('#lock').innerHTML=`<div class="lk"><div class="av" style="width:64px;height:64px;font-size:26px;background:var(--grad);color:var(--ht)">🔒</div><b>Enter PIN</b><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<LK.length?'f':''}"></i>`).join('')}</div><div class="kp">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-a="key" data-v="${k}">${k}</button>`).join('')}</div></div>`}
-function showLock(){if(!S.pin)return;LK='';$('#lock').classList.add('on');paintLock()}
-async function lockKey(v){if(v==='⌫')LK=LK.slice(0,-1);else if(LK.length<4)LK+=v;paintLock();if(LK.length<4)return;const ok=(await hashPin(LK,S.pinSalt))===S.pin;LK='';if(ok){$('#lock').classList.remove('on');$('#lock').innerHTML=''}else{$('#lock').classList.add('shake');vib();setTimeout(()=>{$('#lock').classList.remove('shake');paintLock()},400)}}
+async function rmPin(){if(!(await chkPin())){toast('PIN galat hai');return}S.pin='';S.pinSalt='';S.bio='';save();render(true);toast('PIN hata diya')}
+let LK='';function paintLock(){$('#lock').innerHTML=`<div class="lk"><div class="av" style="width:64px;height:64px;font-size:26px;background:var(--grad);color:var(--ht)">🔒</div><b>Enter PIN</b><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<LK.length?'f':''}"></i>`).join('')}</div><div class="kp">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-a="key" data-v="${k}">${k}</button>`).join('')}</div>${S.bio?'<button class="bio" data-a="bio">👆 Fingerprint se kholo</button>':''}</div>`}
+function showLock(){if(!S.pin)return;LK='';$('#lock').classList.add('on');paintLock();if(S.bio)setTimeout(bioUnlock,350)}
+async function lockKey(v){if(v==='⌫')LK=LK.slice(0,-1);else if(LK.length<4)LK+=v;paintLock();if(LK.length<4)return;const ok=(await hashPin(LK,S.pinSalt))===S.pin;LK='';if(ok)unlock();else{$('#lock').classList.add('shake');vib();setTimeout(()=>{$('#lock').classList.remove('shake');paintLock()},400)}}
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),ub64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0)),rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+async function bioOn(){if(!S.pin){toast('Pehle PIN set karo (backup ke liye)');return}
+ try{if(!window.PublicKeyCredential||!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())){toast('Is phone/browser mein fingerprint support nahi');return}
+  const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'My Attendance'},user:{id:rnd(16),name:'me',displayName:'Me'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
+  S.bio=b64(c.rawId);save();render(true);toast('Fingerprint unlock on ✓')}catch(e){toast('Fingerprint on nahi hua ('+(e.name||'error')+')')}}
+async function bioCheck(){try{await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:ub64(S.bio),transports:['internal']}],userVerification:'required',timeout:60000}});return true}catch(e){return false}}
+function unlock(){$('#lock').classList.remove('on');$('#lock').innerHTML=''}
+async function bioUnlock(){if(S.bio&&(await bioCheck()))unlock();else if(S.bio)toast('Fingerprint match nahi hua, PIN daalo')}
 let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(S.pin&&hid&&Date.now()-hid>30000)showLock()});
 setInterval(()=>{const e=$('#clk');if(e)e.textContent=new Date().toLocaleTimeString('en-IN')},1000);
 applyTheme();showLock();render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
