@@ -23,7 +23,7 @@ if(typeof module!=='undefined')module.exports={DEF,calc,loanInfo,absDays,dim};
 if(typeof document!=='undefined'){
 const K='att_state_v1',$=s=>document.querySelector(s);
 let S;try{S=Object.assign(DEF(),JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){S=DEF()}
-const P=()=>S.profile||(S.profile={}),save=()=>localStorage.setItem(K,JSON.stringify(S));
+const P=()=>S.profile||(S.profile={}),save=()=>{S.updated=Date.now();localStorage.setItem(K,JSON.stringify(S));queueSync()};
 const N=new Date();let V={tab:'home',y:N.getFullYear(),m:N.getMonth(),open:null};
 const TABS=['home','sal','loan','prof','set'],vib=()=>navigator.vibrate&&navigator.vibrate(10);
 const MN=(y,m,s)=>new Date(y,m,1).toLocaleString('en-IN',s?{month:'short'}:{month:'long',year:'numeric'});
@@ -43,7 +43,7 @@ function vHome(){const{y,m}=V,now=new Date(),cur=now.getFullYear()===y&&now.getM
   tc=`<div class="card today"><div>${ring(ab||sun?0:pc,sun||ab?'—':r(pc*100)+'%','duty',104)}</div><div class="tx"><span class="pill ${cl}"><i></i>${st}</span><small>${now.toDateString()}<br>Duty ${S.start} – ${S.end}</small>${sun?'':`<button class="pri" data-a="today">${ab?'Undo absent':'Mark today absent'}</button>`}</div></div>`}
  let cells='SMTWTFS'.split('').map(x=>`<i>${x}</i>`).join('')+'<u></u>'.repeat(new Date(y,m,1).getDay());
  for(let d=1;d<=c.n;d++){const dt=new Date(y,m,d),k=dk(dt),sun=dt.getDay()===0;cells+=`<b class="d ${sun?'sun':S.abs[k]?'abs':dt>now?'fut':'pre'} ${dk(now)===k?'tod':''}" style="--i:${d}" ${sun?'':`data-d="${k}"`}>${d}</b>`}
- return`<div class="hero" data-t="prof">${av(54)}<div class="hi"><span>${g}</span><b>${p.name?esc(p.name):'Set up your profile'}</b><small>${[p.desig,p.office].filter(Boolean).map(esc).join(' · ')||'Tap to add your details'}</small></div><div class="clk" id="clk">${now.toLocaleTimeString('en-IN')}</div></div>`+bar()+tc+
+ return`<div class="hero" data-t="prof">${av(54)}<div class="hi"><span>${g}</span><b>${p.name?esc(p.name):'Set up your profile'}</b><small>${[p.desig,p.office].filter(Boolean).map(esc).join(' · ')||'Tap to add your details'}</small></div><div class="clk" id="clk">${now.toLocaleTimeString('en-IN')}</div></div>`+'<div id="fsh">'+fsHome()+'</div>'+bar()+tc+
  `<div class="card grad"><span>Estimated net salary · ${MN(y,m)}</span><h1 class="cu" data-v="${c.net}" data-p="₹">${inr(c.net)}</h1><small>${c.paid}/${c.n} paid days · Gross ${inr(c.g)} · Deductions ${inr(c.td+c.tl)}</small></div>
  <div class="row3"><div class="card st"><span>Present</span><b class="cu" data-v="${pres}">${pres}</b></div><div class="card st"><span>Absent</span><b class="cu" data-v="${c.a}">${c.a}</b></div><div class="card st">${ring(wd?pres/wd:0,wd?r(pres/wd*100)+'%':'—','attend',74,10)}</div></div>
  <div class="card"><div class="cal">${cells}</div><p class="mut">Date tap karke absent / present badlo · Sunday = paid holiday</p></div>`}
@@ -69,7 +69,7 @@ const fld=(l,i,f,v,t='text',x='')=>`<input ${x} type="${t}" value="${esc(v)}" da
 function edit(l){return S[l].map((e,i)=>`<div class="card ed"><div class="r"><input type="checkbox" ${e.on?'checked':''} data-l="${l}" data-i="${i}" data-f="on">${fld(l,i,'name',e.name)}${e.id==='basic'?'':`<button class="del" data-a="del" data-l="${l}" data-i="${i}">✕</button>`}</div>
  <div class="r"><select data-l="${l}" data-i="${i}" data-f="mode" ${e.id==='basic'?'disabled':''}><option value="fixed" ${e.mode==='fixed'?'selected':''}>Fixed ₹</option><option value="percent" ${e.mode==='percent'?'selected':''}>Percent %</option></select>${fld(l,i,'value',e.value,'number','step="any"')}${l==='ded'&&e.mode==='percent'?`<select data-l="ded" data-i="${i}" data-f="base"><option value="basic" ${e.base==='basic'?'selected':''}>of Basic</option><option value="gross" ${e.base==='gross'?'selected':''}>of Gross</option></select>`:''}</div>
  ${l==='ded'?`<div class="r"><span class="mut">Only if gross ≤ (0 = always)</span>${fld(l,i,'limit',e.limit||0,'number')}</div>`:e.mode==='percent'?'<div class="mut">% of Basic</div>':''}</div>`).join('')+`<button data-a="add" data-l="${l}">+ Add ${l==='earn'?'earning':'deduction'}</button>`}
-const vSet=()=>`<div class="card"><h3>Duty</h3><div class="r">${fld('g',0,'start',S.start,'time')}${fld('g',0,'end',S.end,'time')}</div><label class="r"><input type="checkbox" ${S.sandwich?'checked':''} data-l="g" data-i="0" data-f="sandwich"> Sunday between two absent days also cut (default OFF)</label></div><h3>Earnings</h3>${edit('earn')}<h3>Deductions</h3>${edit('ded')}<div class="card"><h3>Backup</h3><button data-a="exp">Export data</button> <label class="btn">Import<input id="imp" type="file" accept=".json" hidden></label></div>`;
+const vSet=()=>`<div class="card"><h3>Duty</h3><div class="r">${fld('g',0,'start',S.start,'time')}${fld('g',0,'end',S.end,'time')}</div><label class="r"><input type="checkbox" ${S.sandwich?'checked':''} data-l="g" data-i="0" data-f="sandwich"> Sunday between two absent days also cut (default OFF)</label></div><h3>Earnings</h3>${edit('earn')}<h3>Deductions</h3>${edit('ded')}<div class="card"><h3>Auto-save folder</h3><div id="fss">${fsSet()}</div></div><div class="card"><h3>Backup</h3><button data-a="exp">Export data</button> <label class="btn">Import<input id="imp" type="file" accept=".json" hidden></label></div>`;
 function countUp(still){document.querySelectorAll('.cu').forEach(el=>{if(still)return;const v=+el.dataset.v,pre=el.dataset.p||'',t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/900),e=1-Math.pow(1-k,3);el.textContent=pre+r(v*e).toLocaleString('en-IN');if(k<1)requestAnimationFrame(f)})(t0)})}
 function render(still){const a=$('#app');a.className=still?'still':'';a.innerHTML=({home:vHome,sal:vSal,loan:vLoan,prof:vProf,set:vSet})[V.tab]();[...a.children].forEach((c,i)=>c.style.animationDelay=i*55+'ms');
  $('#ind').style.transform=`translateX(${TABS.indexOf(V.tab)*100}%)`;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===V.tab));countUp(still)}
@@ -85,6 +85,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-a
  else if(a==='hist')V.open=V.open===i?null:i;
  else if(a==='delloan'){if(confirm('Delete this entry?')){S.loans.splice(i,1);V.open=null;save()}}
  else if(a==='addloan'){const n=$('#ln').value.trim(),am=+$('#la').value,mo=+$('#lm').value,st=$('#ls').value;if(!n||!(am>0)||!(mo>0)||!st){alert('Name, amount, monthly aur month sab bharo');return}S.loans.push({name:n,type:$('#lt').value,amount:am,monthly:mo,start:st});save();toast('Add ho gaya ✓')}
+ else if(a==='fsconnect'){fsConnect();return}else if(a==='fsnow'){syncNow(true);return}else if(a==='fsre'){fsRe();return}else if(a==='fsoff'){fsOff();return}
  else if(a==='print'){window.print();return}
  else if(a==='exp'){const b=new Blob([JSON.stringify(S)],{type:'application/json'}),u=document.createElement('a');u.href=URL.createObjectURL(b);u.download='attendance-backup-'+dk(new Date())+'.json';u.click();return}
  render(still)});
@@ -93,6 +94,26 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='imp'){const f=t.files[0];if(f)f.text().then(x=>{try{S=Object.assign(DEF(),JSON.parse(x));save();render(true);toast('Import ho gaya ✓')}catch(_){alert('Invalid file')}});return}
  if(t.id==='ph'){const f=t.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=160;const s=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);P().photo=c.toDataURL('image/jpeg',.82);save();render(true)};im.src=URL.createObjectURL(f);return}
  const D=t.dataset;if(!D.l)return;const o=D.l==='g'?S:S[D.l][+D.i],f=D.f;o[f]=t.type==='checkbox'?t.checked:t.type==='number'?(+t.value||0):t.value;save();if(f==='mode')render(true)});
+let DH=null,tm=0;const FS={st:'off',last:null,err:'',skip:0},FSOK='showDirectoryPicker' in window;
+const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('att-fs',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const idbSet=async(k,v)=>{const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})};
+const idbGet=async k=>{const d=await idb();return new Promise((ok,no)=>{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})};
+const hm=d=>d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+function fsHome(){return FS.st==='need'?'<div class="card fsb" data-a="fsre">📁 Folder se connect karne ke liye tap karo (permission chahiye)</div>':FS.st==='err'?`<div class="card fsb" data-a="fsnow">⚠ Folder save fail: ${esc(FS.err)} · tap to retry</div>`:''}
+function fsSet(){if(!FSOK)return'<p class="mut">Is browser mein folder auto-save supported nahi hai. Latest Android Chrome use karo.</p>';
+ if(FS.st==='off')return'<p class="mut">Phone mein nayi folder banao (jaise Documents/AttendanceData), phir yahan se chuno. Har change apne aap <b>attendance-data.json</b> mein save hoga.</p><button class="pri" data-a="fsconnect">📁 Choose folder</button>';
+ return`<p><span class="pill ${FS.st==='ok'?'ok':'ab'}"><i></i>${FS.st==='ok'?'Connected':FS.st==='need'?'Permission chahiye':'Error'}</span></p><p class="mut">Folder: <b>${esc(DH?DH.name:'')}</b>${FS.last?' · last saved '+hm(FS.last):''}${FS.err?'<br>'+esc(FS.err):''}</p>${FS.st==='need'?'<button class="pri" data-a="fsre">Reconnect</button>':'<button data-a="fsnow">Save now</button>'} <button data-a="fsconnect">Change folder</button> <button class="del" data-a="fsoff">Disconnect</button>`}
+function fsPaint(){const a=$('#fsh'),b=$('#fss');if(a)a.innerHTML=fsHome();if(b)b.innerHTML=fsSet()}
+async function syncNow(m){if(!DH)return;try{if(!S.updated){S.updated=Date.now();localStorage.setItem(K,JSON.stringify(S))}if(await DH.queryPermission({mode:'readwrite'})!=='granted'){FS.st='need';fsPaint();return}
+ const fh=await DH.getFileHandle('attendance-data.json',{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(S,null,1));await w.close();FS.st='ok';FS.err='';FS.last=new Date();if(m===true)toast('Folder mein save ✓')}catch(e){FS.st='err';FS.err=e.name+': '+e.message}fsPaint()}
+function queueSync(){if(!DH)return;clearTimeout(tm);tm=setTimeout(syncNow,700)}
+async function pull(){if(!DH)return;try{const f=await(await DH.getFileHandle('attendance-data.json')).getFile(),j=JSON.parse(await f.text());
+ if(j.updated>(S.updated||0)&&j.updated!==FS.skip){if(confirm('Folder mein naya data mila ('+new Date(j.updated).toLocaleString('en-IN')+').\nOK = folder wala data load karo\nCancel = phone wala data folder mein save karo')){S=Object.assign(DEF(),j);localStorage.setItem(K,JSON.stringify(S));render(true);toast('Folder se data load hua ✓')}else FS.skip=j.updated}}catch(e){}}
+async function fsConnect(){try{DH=await showDirectoryPicker({mode:'readwrite',id:'attendance'});await idbSet('dir',DH).catch(()=>{});FS.st='ok';FS.err='';await pull();await syncNow(true)}catch(e){if(e.name!=='AbortError'){FS.st=DH?'err':'off';FS.err=e.name+': '+e.message;toast('Folder select nahi hua')}}fsPaint()}
+async function fsRe(){try{if(await DH.requestPermission({mode:'readwrite'})==='granted'){FS.st='ok';FS.err='';await pull();await syncNow(true)}else toast('Permission allow karo')}catch(e){FS.st='err';FS.err=e.message}fsPaint()}
+async function fsOff(){if(!confirm('Folder disconnect karein? (Folder ki file delete nahi hogi)'))return;DH=null;FS.st='off';await idbSet('dir',null).catch(()=>{});fsPaint()}
+(async()=>{if(!FSOK)return;try{const h=await idbGet('dir');if(!h||DH)return;DH=h;FS.st=(await DH.queryPermission({mode:'readwrite'}))==='granted'?'ok':'need';if(FS.st==='ok'){await pull();await syncNow()}}catch(e){}fsPaint()})();
+document.addEventListener('visibilitychange',()=>{if(!DH)return;if(document.hidden)syncNow();else if(FS.st==='ok')pull()});
 setInterval(()=>{const e=$('#clk');if(e)e.textContent=new Date().toLocaleTimeString('en-IN')},1000);
 render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 }
